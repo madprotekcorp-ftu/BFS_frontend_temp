@@ -224,7 +224,7 @@ export interface LeadDocument {
   category: EnumValue<DocumentCategoryCode>
   file_size: number
   mime_type: string
-  uploaded_by: Ref
+  uploaded_by: Ref | null
   uploaded_at: string
 }
 

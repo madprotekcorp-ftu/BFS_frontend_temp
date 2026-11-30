@@ -191,7 +191,7 @@ function ReviewStep({ batch, onDone, onCancel }: { batch: ImportBatch; onDone: (
         <SummaryTile label="Duplicates" value={s.duplicate_rows} tone="amber" />
       </div>
 
-      <Card bodyClassName="" title={<span className="flex items-center gap-2"><FileSpreadsheet className="size-4 text-ink-400" /> {batch.filename}</span>}>
+      <Card bodyClassName="" title={<span className="flex items-center gap-2"><FileSpreadsheet className="size-4 text-ink-400" /> {batch.filename} <span className="font-mono text-xs font-normal text-ink-400">· batch {batch.batch_id.slice(0, 8)}</span></span>}>
         <div className="flex gap-1 overflow-x-auto border-b border-line px-3">
           {TABS.map((t) => (
             <button key={t.key} onClick={() => { setTab(t.key); setPage(1) }} className={clsx('border-b-2 px-3 py-2.5 text-sm font-medium whitespace-nowrap', tab === t.key ? 'border-navy-900 text-navy-900' : 'border-transparent text-ink-500 hover:text-ink-900')}>
@@ -261,7 +261,7 @@ function DoneStep({ batch, onAgain }: { batch: ImportBatch; onAgain: () => void 
       <div className="flex flex-col items-center py-6 text-center">
         <div className="flex size-14 items-center justify-center rounded-full bg-emerald-50"><CheckCircle2 className="size-7 text-emerald-600" /></div>
         <h2 className="mt-4 text-xl font-bold">Import complete</h2>
-        <p className="mt-1 text-sm text-ink-500">{batch.filename}</p>
+        <p className="mt-1 text-sm text-ink-500">{batch.filename} · <span className="font-mono text-xs">batch {batch.batch_id.slice(0, 8)}</span></p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <SummaryTile label="Total rows" value={s.total_rows} />

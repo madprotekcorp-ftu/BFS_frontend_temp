@@ -19,7 +19,7 @@ const LIVE_ENDPOINTS: { method: string; re: RegExp }[] = USE_MOCK_API
       .map(([m, path]: string[]) => {
         const pattern = path
           .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-          .replace(/:id/g, '\\d+')
+          .replace(/:id/g, '\\d+').replace(/:uuid/g, '[0-9a-f-]{36}')
           .replace(/\*$/, '.*')
         return { method: m.toUpperCase(), re: new RegExp(`^${pattern}$`) }
       })

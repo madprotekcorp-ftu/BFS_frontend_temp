@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { Field, Select } from '@/components/ui/Field'
 import { Alert, EmptyState, Spinner } from '@/components/ui/Feedback'
 import { Modal } from '@/components/ui/Modal'
+import { ApiError } from '@/lib/api/client'
 import { adminApi } from '@/lib/api/endpoints'
 import { DOCUMENT_CATEGORIES, type LeadDocument } from '@/lib/api/types'
 import { formatBytes, formatDateTime } from '@/lib/format'
@@ -14,6 +15,10 @@ import { Card } from './ui'
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png'
 const ALLOWED_MIME = ['application/pdf', 'image/jpeg', 'image/png']
 const MAX_MB = 10
+const ALLOWED_EXT = ['pdf', 'jpg', 'jpeg', 'png']
+
+/** Specific backend message: error.fields (file / category) beats the generic one. */
+const errorText = (e: Error) => (e instanceof ApiError && Object.keys(e.fields).length ? Object.values(e.fields).flat().join(' ') : e.message)
 
 export function DocumentsPanel({ leadId }: { leadId: number }) {
   const qc = useQueryClient()
@@ -25,7 +30,8 @@ export function DocumentsPanel({ leadId }: { leadId: number }) {
   const [busyId, setBusyId] = useState<string | null>(null)
 
   const del = useMutation({
-    mutationFn: (id: string) => adminApi.deleteDocument(id),
+    // 409 = already in the bin (e.g. from another tab): same outcome, just refresh.
+    mutationFn: (id: string) => adminApi.deleteDocument(id).catch((e) => { if (!(e instanceof ApiError && e.status === 409)) throw e }),
     onSuccess: () => {
       setToDelete(null)
       qc.invalidateQueries({ queryKey: key })
@@ -46,7 +52,7 @@ export function DocumentsPanel({ leadId }: { leadId: number }) {
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
     } catch (e) {
       win?.close()
-      setActionError(e instanceof Error ? e.message : 'The document could not be opened.')
+      setActionError(e instanceof Error ? errorText(e) : 'The document could not be opened.')
     } finally {
       setBusyId(null)
     }
@@ -58,7 +64,7 @@ export function DocumentsPanel({ leadId }: { leadId: number }) {
     try {
       await adminApi.downloadDocument(doc)
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : 'The document could not be downloaded.')
+      setActionError(e instanceof Error ? errorText(e) : 'The document could not be downloaded.')
     } finally {
       setBusyId(null)
     }
@@ -86,7 +92,7 @@ export function DocumentsPanel({ leadId }: { leadId: number }) {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-ink-900" title={d.original_filename}>{d.original_filename}</p>
-                <p className="text-xs text-ink-500">{d.category.label} · {formatBytes(d.file_size)} · {d.uploaded_by.name} · {formatDateTime(d.uploaded_at)}</p>
+                <p className="text-xs text-ink-500">{d.category.label} · {formatBytes(d.file_size)}{d.uploaded_by && <> · {d.uploaded_by.name}</>} · {formatDateTime(d.uploaded_at)}</p>
               </div>
               <div className="flex shrink-0 gap-0.5">
                 {busyId === d.id ? <Spinner label="" className="px-2" /> : (
@@ -118,7 +124,7 @@ export function DocumentsPanel({ leadId }: { leadId: number }) {
         </>}
       >
         <p className="text-sm text-ink-700"><strong>{toDelete?.original_filename}</strong> will be removed from this lead and moved to the bin. You can restore it from Documents → Bin.</p>
-        {del.isError && <Alert tone="error" className="mt-4">{del.error.message}</Alert>}
+        {del.isError && <Alert tone="error" className="mt-4">{errorText(del.error)}</Alert>}
       </Modal>
     </Card>
   )
@@ -144,7 +150,7 @@ function UploadModal({ leadId, open, onClose, onUploaded }: { leadId: number; op
       onUploaded()
       close()
     },
-    onError: (e) => setError(e.message),
+    onError: (e) => setError(errorText(e)),
   })
 
   const close = () => {
@@ -158,7 +164,10 @@ function UploadModal({ leadId, open, onClose, onUploaded }: { leadId: number; op
   const pick = (f: File | undefined) => {
     setError(null)
     if (!f) return
-    if (!ALLOWED_MIME.includes(f.type)) return setError('Only PDF, JPG and PNG files are allowed.')
+    // Browsers sometimes report no type, so the extension also counts. The backend still
+    // checks the actual content and answers 415 for a renamed file.
+    const ext = f.name.split('.').pop()?.toLowerCase() ?? ''
+    if (!ALLOWED_MIME.includes(f.type) && !ALLOWED_EXT.includes(ext)) return setError('Only PDF, JPG and PNG files are allowed.')
     if (f.size > MAX_MB * 1024 * 1024) return setError(`The file is larger than ${MAX_MB} MB.`)
     setFile(f)
   }

@@ -79,7 +79,8 @@ export const adminApi = {
   importReport: (batchId: string) =>
     http.download(`/api/admin/leads/import/${batchId}/report/`, undefined, `bfs-import-report-${batchId.slice(0, 8)}.csv`),
 
-  documents: (leadId: number) => http.get<LeadDocument[]>(`/api/admin/leads/${leadId}/documents/`),
+  // Paginated, newest first; one page of 100 covers a lead's documents.
+  documents: (leadId: number) => http.page<LeadDocument>(`/api/admin/leads/${leadId}/documents/`, { page_size: 100 }).then((r) => r.data),
   uploadDocument: (leadId: number, file: File, category: string) => {
     const fd = new FormData()
     fd.append('file', file)
