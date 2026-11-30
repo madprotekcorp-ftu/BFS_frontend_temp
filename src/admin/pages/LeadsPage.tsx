@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import { ArrowDown, ArrowUp, Download, Eye, Filter, Plus, RotateCcw, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
 import { Alert, EmptyState, Spinner } from '@/components/ui/Feedback'
 import { ApiError } from '@/lib/api/client'
@@ -23,6 +23,8 @@ export default function LeadsPage() {
   const debouncedSearch = useDebounced(searchInput)
   const [showFilters, setShowFilters] = useState(false)
   const [creating, setCreating] = useState(false)
+  // One-off message passed by another page, e.g. after deleting a lead.
+  const notice = (useLocation().state as { notice?: string } | null)?.notice
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
   const navigate = useNavigate()
@@ -55,7 +57,8 @@ export default function LeadsPage() {
     try {
       await adminApi.exportLeads(query)
     } catch (e) {
-      setExportError(e instanceof Error ? e.message : 'Export failed.')
+      // 400 replies name the bad filter in error.fields; show that, not the generic message.
+      setExportError(e instanceof ApiError && Object.keys(e.fields).length ? Object.values(e.fields).flat().join(' ') : e instanceof Error ? e.message : 'Export failed.')
     } finally {
       setExporting(false)
     }
@@ -75,6 +78,7 @@ export default function LeadsPage() {
           </>
         }
       />
+      {notice && <Alert tone="success" className="mb-4">{notice}</Alert>}
       {exportError && <Alert tone="error" className="mb-4">{exportError}</Alert>}
 
       <div className="rounded-xl border border-line bg-white">

@@ -24,11 +24,17 @@ export default function LeadDetailPage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const remove = useMutation({
-    mutationFn: () => adminApi.deleteLead(id),
-    onSuccess: () => {
+    // 204 = deleted; 404 = already deleted (e.g. in another tab). Both end the same way.
+    mutationFn: () =>
+      adminApi.deleteLead(id).then(
+        () => 'deleted' as const,
+        (e) => { if (e instanceof ApiError && e.status === 404) return 'gone' as const; throw e },
+      ),
+    onSuccess: (result) => {
       qc.removeQueries({ queryKey: ['admin', 'lead', id] })
       qc.invalidateQueries({ queryKey: ['admin'] })
-      navigate('/admin/leads', { replace: true })
+      const code = lead.data?.lead_code ?? 'The lead'
+      navigate('/admin/leads', { replace: true, state: { notice: result === 'deleted' ? `${code} was deleted.` : `${code} had already been deleted.` } })
     },
   })
 
