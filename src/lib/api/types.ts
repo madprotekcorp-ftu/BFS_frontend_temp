@@ -231,7 +231,7 @@ export interface LeadDocument {
 export interface BinnedDocument extends LeadDocument {
   lead: { id: number; lead_code: string; customer_name: string }
   deleted_at: string
-  deleted_by: Ref
+  deleted_by: Ref | null
 }
 
 export interface EnquiryPayload {
