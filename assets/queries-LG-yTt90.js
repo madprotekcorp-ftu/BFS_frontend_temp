@@ -1,0 +1,1 @@
+import{p as e,r as t,t as n}from"./endpoints-DkY3wE0M.js";var r=(t=!1)=>e({queryKey:[`admin`,`employees`,{activeOnly:t}],queryFn:()=>n.employees(t?{is_active:`true`}:{}).then(e=>e.data),staleTime:6e4}),i=()=>e({queryKey:[`services`],queryFn:()=>t.services(),staleTime:6e5});export{i as n,r as t};
