@@ -27,6 +27,7 @@ const DocumentsPage = lazy(() => import('@/admin/pages/DocumentsPage'))
 
 const S = ({ children }: { children: React.ReactNode }) => <Suspense fallback={<PageLoader />}>{children}</Suspense>
 
+// basename follows Vite's base, so the GitHub Pages preview works under /BFS_frontend_temp/.
 const router = createBrowserRouter([
   {
     element: <PublicLayout />,
@@ -61,7 +62,7 @@ const router = createBrowserRouter([
       },
     ],
   },
-])
+], { basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' })
 
 export default function App() {
   return <RouterProvider router={router} />

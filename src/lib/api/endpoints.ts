@@ -8,6 +8,7 @@ import type {
   EmployeeWritePayload,
   EnquiryPayload,
   ImportBatch,
+  ImportConfirmResult,
   LeadDetail,
   LeadDocument,
   LeadFilters,
@@ -65,7 +66,7 @@ export const adminApi = {
     http.patch<Employee>(`/api/admin/employees/${id}/`, payload),
 
   importTemplate: (format: 'csv' | 'xlsx') =>
-    http.download('/api/admin/leads/import/template/', { format }, `bfs-import-template.${format}`),
+    http.download('/api/admin/leads/import/template/', { format }, `bfs-lead-import-template.${format}`),
   importUpload: (file: File) => {
     const fd = new FormData()
     fd.append('file', file)
@@ -73,10 +74,10 @@ export const adminApi = {
   },
   importBatch: (batchId: string, query: Query = {}) =>
     http.get<ImportBatch>(`/api/admin/leads/import/${batchId}/`, query),
-  importConfirm: (batchId: string) => http.post<ImportBatch>(`/api/admin/leads/import/${batchId}/confirm/`),
+  importConfirm: (batchId: string) => http.post<ImportConfirmResult>(`/api/admin/leads/import/${batchId}/confirm/`),
   importCancel: (batchId: string) => http.post<ImportBatch>(`/api/admin/leads/import/${batchId}/cancel/`),
   importReport: (batchId: string) =>
-    http.download(`/api/admin/leads/import/${batchId}/report/`, undefined, `import-errors-${batchId}.csv`),
+    http.download(`/api/admin/leads/import/${batchId}/report/`, undefined, `bfs-import-report-${batchId.slice(0, 8)}.csv`),
 
   documents: (leadId: number) => http.get<LeadDocument[]>(`/api/admin/leads/${leadId}/documents/`),
   uploadDocument: (leadId: number, file: File, category: string) => {

@@ -13,6 +13,19 @@ import { Card, PageHeader, Pagination } from '../components/ui'
 
 const MAX_MB = 5
 const REQUIRED = ['customer_name', 'mobile', 'service']
+// row.data comes back in random key order, so columns use the template order.
+const COLUMNS: [string, string][] = [
+  ['customer_name', 'Customer name'], ['mobile', 'Mobile'], ['service', 'Service'], ['location', 'Location'],
+  ['loan_amount', 'Loan amount'], ['occupation', 'Occupation'], ['message', 'Message'], ['next_followup_date', 'Next follow-up'],
+]
+
+/** Specific backend message: error.fields.file beats the generic "Please correct…". */
+const errorText = (e: Error) => (e instanceof ApiError && Object.keys(e.fields).length ? Object.values(e.fields).flat().join(' ') : e.message)
+
+async function downloadReport(batchId: string, setErr: (m: string | null) => void) {
+  setErr(null)
+  try { await adminApi.importReport(batchId) } catch (e) { setErr(e instanceof Error ? errorText(e) : 'Download failed.') }
+}
 
 type Step = 'upload' | 'review' | 'done'
 
@@ -61,7 +74,7 @@ function UploadStep({ onPreview }: { onPreview: (b: ImportBatch) => void }) {
     mutationFn: (f: File) => adminApi.importUpload(f),
     onSuccess: onPreview,
     onError: (e) => {
-      setError(e.message)
+      setError(e instanceof ApiError && e.code === 'missing_columns' ? e.message : errorText(e))
       if (e instanceof ApiError && Array.isArray(e.details.missing_columns)) setMissing(e.details.missing_columns as string[])
     },
   })
@@ -78,7 +91,7 @@ function UploadStep({ onPreview }: { onPreview: (b: ImportBatch) => void }) {
 
   const template = async (format: 'csv' | 'xlsx') => {
     setTemplateError(null)
-    try { await adminApi.importTemplate(format) } catch (e) { setTemplateError(e instanceof Error ? e.message : 'Download failed.') }
+    try { await adminApi.importTemplate(format) } catch (e) { setTemplateError(e instanceof Error ? errorText(e) : 'Download failed.') }
   }
 
   return (
@@ -155,17 +168,19 @@ function ReviewStep({ batch, onDone, onCancel }: { batch: ImportBatch; onDone: (
   })
 
   const confirm = useMutation({
-    mutationFn: () => adminApi.importConfirm(batch.batch_id),
+    // Confirm replies with counts only; load the batch again for the summary and the
+    // imported rows (with lead_id) shown on the results step.
+    mutationFn: () => adminApi.importConfirm(batch.batch_id).then(() => adminApi.importBatch(batch.batch_id, { result: 'imported', page_size: 100 })),
     onSuccess: (b) => {
       qc.invalidateQueries({ queryKey: ['admin'] })
       onDone(b)
     },
   })
-  const cancel = useMutation({ mutationFn: () => adminApi.importCancel(batch.batch_id), onSettled: onCancel })
+  const cancel = useMutation({ mutationFn: () => adminApi.importCancel(batch.batch_id), onSuccess: onCancel })
 
   const s = batch.summary
   const data = rows.data ?? batch
-  const columns = Array.from(new Set(data.rows.flatMap((r) => Object.keys(r.data)))).slice(0, 6)
+  const [reportErr, setReportErr] = useState<string | null>(null)
 
   return (
     <div className="space-y-6">
@@ -194,7 +209,7 @@ function ReviewStep({ batch, onDone, onCancel }: { batch: ImportBatch; onDone: (
                   <tr>
                     <th className="px-5 py-2.5 font-medium">Row</th>
                     <th className="px-3 py-2.5 font-medium">Result</th>
-                    {columns.map((c) => <th key={c} className="px-3 py-2.5 font-medium">{c}</th>)}
+                    {COLUMNS.map(([c, label]) => <th key={c} className="px-3 py-2.5 font-medium whitespace-nowrap">{label}</th>)}
                     <th className="px-5 py-2.5 font-medium">Issues</th>
                   </tr>
                 </thead>
@@ -203,7 +218,7 @@ function ReviewStep({ batch, onDone, onCancel }: { batch: ImportBatch; onDone: (
                     <tr key={r.row_number} className="border-t border-line align-top">
                       <td className="px-5 py-2.5 text-ink-500 tabular-nums">{r.row_number}</td>
                       <td className="px-3 py-2.5"><ResultBadge result={r.result} /></td>
-                      {columns.map((c) => {
+                      {COLUMNS.map(([c]) => {
                         const bad = r.errors.some((e) => e.field === c)
                         return <td key={c} className={clsx('max-w-[180px] truncate px-3 py-2.5', bad ? 'font-medium text-red-700' : 'text-ink-700')}>{r.data[c] || <span className="text-ink-400">—</span>}</td>
                       })}
@@ -218,14 +233,17 @@ function ReviewStep({ batch, onDone, onCancel }: { batch: ImportBatch; onDone: (
         )}
       </Card>
 
-      {confirm.isError && <Alert tone="error">{confirm.error.message}</Alert>}
+      {confirm.isError && <Alert tone="error">{errorText(confirm.error)}</Alert>}
+      {cancel.isError && <Alert tone="error">{errorText(cancel.error)}</Alert>}
+      {reportErr && <Alert tone="error">{reportErr}</Alert>}
       <div className="flex flex-col-reverse gap-3 rounded-xl border border-line bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-ink-700">
           {s.valid_rows > 0
             ? <><strong>{formatNumber(s.valid_rows)}</strong> lead(s) will be imported. {s.invalid_rows + s.duplicate_rows > 0 && <>{formatNumber(s.invalid_rows + s.duplicate_rows)} row(s) will be skipped.</>}</>
             : <span className="flex items-center gap-2 text-red-700"><AlertTriangle className="size-4" /> No valid rows to import. Fix the file and upload again.</span>}
         </p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {s.invalid_rows + s.duplicate_rows > 0 && <Button variant="ghost" icon={<Download className="size-4" />} onClick={() => downloadReport(batch.batch_id, setReportErr)}>Skipped rows report</Button>}
           <Button variant="secondary" loading={cancel.isPending} onClick={() => cancel.mutate()}>Cancel</Button>
           <Button disabled={s.valid_rows === 0} loading={confirm.isPending} onClick={() => confirm.mutate()}>Import {formatNumber(s.valid_rows)} lead(s)</Button>
         </div>
@@ -252,9 +270,24 @@ function DoneStep({ batch, onAgain }: { batch: ImportBatch; onAgain: () => void 
         <SummaryTile label="Duplicate / skipped" value={s.duplicate_rows} tone="amber" />
       </div>
       {err && <Alert tone="error" className="mt-5">{err}</Alert>}
+      {batch.rows.some((r) => r.lead_id) && (
+        <div className="mt-6 rounded-xl border border-line">
+          <p className="border-b border-line px-4 py-2.5 text-xs font-semibold tracking-wide text-ink-500 uppercase">Imported leads</p>
+          <ul className="divide-y divide-line text-sm">
+            {batch.rows.filter((r) => r.lead_id).map((r) => (
+              <li key={r.row_number} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                <span className="text-ink-500 tabular-nums">Row {r.row_number}</span>
+                <Link to={`/admin/leads/${r.lead_id}`} className="flex-1 truncate font-medium text-royal-600 hover:underline">{r.data.customer_name}</Link>
+                <span className="text-ink-500">{r.data.service}</span>
+              </li>
+            ))}
+          </ul>
+          {batch.rows_pagination && batch.rows_pagination.total > batch.rows.length && <p className="px-4 py-2.5 text-xs text-ink-500">Showing {batch.rows.length} of {batch.rows_pagination.total}. See all under View imported leads.</p>}
+        </div>
+      )}
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         {failed > 0 && (
-          <Button variant="secondary" icon={<Download className="size-4" />} onClick={async () => { setErr(null); try { await adminApi.importReport(batch.batch_id) } catch (e) { setErr(e instanceof Error ? e.message : 'Download failed.') } }}>
+          <Button variant="secondary" icon={<Download className="size-4" />} onClick={() => downloadReport(batch.batch_id, setErr)}>
             Download error report
           </Button>
         )}

@@ -185,12 +185,26 @@ export interface ImportRow {
   result: ImportRowResult
   data: Record<string, string>
   errors: { field: string; message: string }[]
+  /** Set once the row was imported. */
+  lead_id?: number | null
+}
+
+/** POST {batch_id}/confirm/ reply (flat, no rows). */
+export interface ImportConfirmResult {
+  batch_id: string
+  status: 'completed'
+  total_rows: number
+  successful_rows: number
+  failed_rows: number
+  duplicate_rows: number
 }
 
 export interface ImportBatch {
   batch_id: string
   status: 'preview' | 'completed' | 'cancelled'
   filename: string
+  created_at?: string
+  imported_at?: string | null
   summary: {
     total_rows: number
     valid_rows: number
